@@ -5,8 +5,8 @@ const TRANSICOES_PADRAO = [
     { estadoAtual: "q0", simboloLido: "0", novoEstado: "q0", simboloEscrito: "0", movimento: "R" },
     { estadoAtual: "q0", simboloLido: "1", novoEstado: "q1", simboloEscrito: "0", movimento: "R" },
     { estadoAtual: "q1", simboloLido: "0", novoEstado: "q1", simboloEscrito: "0", movimento: "R" },
-    { estadoAtual: "q1", simboloLido: "B", novoEstado: "q2", simboloEscrito: "B", movimento: "R" },
-    { estadoAtual: "q2", simboloLido: "B", novoEstado: "q3", simboloEscrito: "B", movimento: "R" },
+    { estadoAtual: "q1", simboloLido: "B", novoEstado: "q2", simboloEscrito: "B", movimento: "L" },
+    { estadoAtual: "q2", simboloLido: "0", novoEstado: "q3", simboloEscrito: "B", movimento: "S" },
 ];
 
 const corpoTransicoes = document.getElementById("corpoTransicoes");
@@ -89,8 +89,8 @@ function coletarTransicoes() {
             simboloEscrito: tr.querySelector(".simboloEscrito").value.trim(),
             movimento: tr.querySelector(".movimento").value,
         };
-        // envia linhas completamente preenchidas
-        if (t.estadoAtual && t.simboloLido && t.novoEstado && t.simboloEscrito && t.movimento) {
+        // envia qualquer linha com pelo menos um campo preenchido (o back-end valida se está completa)
+        if (t.estadoAtual || t.simboloLido || t.novoEstado || t.simboloEscrito) {
             transicoes.push(t);
         }
     });
@@ -111,13 +111,15 @@ function renderizarFita(conteudo, cabecote) {
     return container;
 }
 
-function renderizarPassos(passos) {
+function renderizarPassos(passos, aceita) {
     const container = document.createElement("div");
 
     if (!passos || passos.length === 0) {
-        const p = document.createElement("p");
-        p.textContent = "Nenhum passo executado (a máquina pode já ter iniciado no estado final).";
-        container.appendChild(p);
+        if (aceita) {
+            const p = document.createElement("p");
+            p.textContent = "Nenhum passo executado (a máquina já iniciou em um estado final).";
+            container.appendChild(p);
+        }
         return container;
     }
 
@@ -183,22 +185,34 @@ function renderizarResultado(dados) {
     badge.textContent = dados.aceita ? "✓ Cadeia ACEITA" : "✗ Cadeia REJEITADA";
     resumo.appendChild(badge);
 
-    const linha1 = document.createElement("p");
-    linha1.className = "resumo-linha";
-    linha1.innerHTML = `<strong>Estado final:</strong> ${dados.estadoFinal}`;
-    resumo.appendChild(linha1);
+    if (dados.mensagem) {
+        const linhaMsg = document.createElement("p");
+        linhaMsg.className = "resumo-linha";
+        linhaMsg.innerHTML = "<strong>Retorno:</strong> ";
+        linhaMsg.appendChild(document.createTextNode(dados.mensagem));
+        resumo.appendChild(linhaMsg);
+    }
 
-    const linha2 = document.createElement("p");
-    linha2.className = "resumo-linha";
-    linha2.innerHTML = "<strong>Fita final:</strong> ";
-    linha2.appendChild(document.createTextNode(dados.fitaFinal));
-    resumo.appendChild(linha2);
+    if (dados.estadoFinal) {
+        const linha1 = document.createElement("p");
+        linha1.className = "resumo-linha";
+        linha1.innerHTML = "<strong>Estado final:</strong> ";
+        linha1.appendChild(document.createTextNode(dados.estadoFinal));
+        resumo.appendChild(linha1);
+    }
+
+    if (dados.fitaFinal !== undefined && dados.fitaFinal !== null) {
+        const linha2 = document.createElement("p");
+        linha2.className = "resumo-linha";
+        linha2.innerHTML = "<strong>Fita final:</strong> ";
+        linha2.appendChild(document.createTextNode(dados.fitaFinal));
+        resumo.appendChild(linha2);
+    }
 
     const areaPassos = document.getElementById("areaPassos");
     areaPassos.innerHTML = "";
-    areaPassos.appendChild(renderizarPassos(dados.passos));
+    areaPassos.appendChild(renderizarPassos(dados.passos, dados.aceita));
 }
-
 // simulação
 
 async function simular() {
@@ -253,6 +267,14 @@ btnSimular.addEventListener("click", simular);
 // ---------------------------------------------------------------------------
 
 const CONTEUDO_ABAS = {
+    "view-ap": {
+        titulo: "Autômato com Pilha (AP)",
+        subtitulo: "Simule a leitura da cadeia, os estados e as operações de empilhar/desempilhar."
+    },
+    "view-glic": {
+        titulo: "Gramática Livre de Contexto (GLC)",
+        subtitulo: "Defina G = (V, Σ, P, S) e verifique se a cadeia possui derivação mais à esquerda.",
+    },
     "view-turing": {
         titulo: "Simulador de Máquina de Turing",
         subtitulo: "Configure a máquina, informe a cadeia de entrada e simule a validação.",
@@ -654,3 +676,388 @@ async function analisarLinguagem() {
 }
 
 btnAnalisarLinguagem.addEventListener("click", analisarLinguagem);
+
+// ---------------------------------------------------------------------------
+// Módulo 2 — Autômato Finito (AFD / AFN)
+// ---------------------------------------------------------------------------
+
+const btnAnalisarAutomato = document.getElementById("btnAnalisarAutomato");
+
+function renderizarResultadoAutomato(dados, cadeiaTestada) {
+    const section = document.getElementById("resultadoAutomato");
+    section.hidden = false;
+
+    const resumo = document.getElementById("resumoAutomato");
+    resumo.innerHTML = "";
+
+    const badge = document.createElement("span");
+    badge.className = "badge " + (dados.aceita ? "aceita" : "rejeitada");
+    badge.textContent = dados.aceita ? "✓ Cadeia ACEITA" : "✗ Cadeia REJEITADA";
+    resumo.appendChild(badge);
+
+    const pCadeia = document.createElement("p");
+    pCadeia.className = "resumo-linha";
+    pCadeia.innerHTML = `<strong>Cadeia testada:</strong> `;
+    pCadeia.appendChild(document.createTextNode(cadeiaTestada === "" ? "λ (vazia)" : cadeiaTestada));
+    resumo.appendChild(pCadeia);
+
+    const pMsg = document.createElement("p");
+    pMsg.className = "resumo-linha";
+    pMsg.innerHTML = `<strong>Resultado:</strong> `;
+    pMsg.appendChild(document.createTextNode(dados.mensagem || ""));
+    resumo.appendChild(pMsg);
+
+    if (dados.resumoAutomato) {
+        const pDef = document.createElement("p");
+        pDef.className = "resumo-linha";
+        pDef.innerHTML = `<strong>Definição:</strong> `;
+        pDef.appendChild(document.createTextNode(dados.resumoAutomato));
+        resumo.appendChild(pDef);
+    }
+
+    const traceDiv = document.getElementById("traceAutomato");
+    traceDiv.innerHTML = "";
+
+    const linhas = (dados.trace || "").split("\n").filter((l) => l.trim().length > 0);
+    if (linhas.length > 0) {
+        const tabela = document.createElement("table");
+        tabela.className = "tabela-passos";
+        tabela.innerHTML = `
+            <thead>
+                <tr>
+                    <th>Etapa</th>
+                    <th>Transição / Evolução dos Estados</th>
+                </tr>
+            </thead>`;
+        const tbody = document.createElement("tbody");
+        linhas.forEach((linha, idx) => {
+            const tr = document.createElement("tr");
+            const tdIdx = document.createElement("td");
+            tdIdx.textContent = String(idx);
+            const tdDesc = document.createElement("td");
+            tdDesc.className = "transicao-aplicada";
+            tdDesc.textContent = linha.replace(/^Passo \d+:\s*/, "");
+            tr.appendChild(tdIdx);
+            tr.appendChild(tdDesc);
+            tbody.appendChild(tr);
+        });
+        tabela.appendChild(tbody);
+        traceDiv.appendChild(tabela);
+    }
+}
+
+async function analisarAutomato() {
+    const payload = {
+        sigma: document.getElementById("sigmaAutomato").value.trim(),
+        estados: document.getElementById("estadosAutomato").value.trim(),
+        estadoInicial: document.getElementById("estadoInicialAutomato").value.trim(),
+        estadosFinais: document.getElementById("estadosFinaisAutomato").value.trim(),
+        transicoes: document.getElementById("transicoesAutomato").value.trim(),
+        afn: document.getElementById("tipoAutomato").value === "afn",
+        cadeia: document.getElementById("cadeiaAutomato").value,
+    };
+
+    if (!payload.sigma || !payload.estados || !payload.estadoInicial || !payload.transicoes) {
+        alert("Preencha Σ, o conjunto de estados Q, o estado inicial q0 e as transições δ.");
+        return;
+    }
+
+    btnAnalisarAutomato.disabled = true;
+    btnAnalisarAutomato.textContent = "Analisando...";
+
+    try {
+        const resposta = await fetch("/api/automato/analisar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+
+        if (!resposta.ok) {
+            throw new Error("Erro HTTP " + resposta.status + " — " + (await resposta.text()));
+        }
+
+        const dados = await resposta.json();
+        renderizarResultadoAutomato(dados, payload.cadeia);
+    } catch (erro) {
+        const section = document.getElementById("resultadoAutomato");
+        section.hidden = false;
+        document.getElementById("resumoAutomato").innerHTML = "";
+        document.getElementById("traceAutomato").innerHTML =
+            `<div class="erro">Falha ao analisar autômato: ${erro.message}</div>`;
+    } finally {
+        btnAnalisarAutomato.disabled = false;
+        btnAnalisarAutomato.textContent = "Analisar";
+    }
+}
+
+if (btnAnalisarAutomato) {
+    btnAnalisarAutomato.addEventListener("click", analisarAutomato);
+}
+// ---------------------------------------------------------------------------
+// Gramática Livre de Contexto (Módulo 3) — consome POST /api/glic/analisar
+// ---------------------------------------------------------------------------
+
+const btnAnalisarGlic = document.getElementById("btnAnalisarGlic");
+
+function renderizarResultadoGlic(dados) {
+    const section = document.getElementById("resultadoGlic");
+    section.hidden = false;
+
+    const resumo = document.getElementById("resumoGlic");
+    resumo.innerHTML = "";
+
+    const badge = document.createElement("span");
+    badge.className = "badge " + (dados.pertence ? "aceita" : "rejeitada");
+    badge.textContent = dados.pertence ? "✓ Cadeia ACEITA" : "✗ Cadeia REJEITADA";
+    resumo.appendChild(badge);
+
+    const linhaMsg = document.createElement("p");
+    linhaMsg.className = "resumo-linha";
+    linhaMsg.innerHTML = "<strong>Retorno:</strong> ";
+    linhaMsg.appendChild(document.createTextNode(dados.mensagem || "-"));
+    resumo.appendChild(linhaMsg);
+
+    if (dados.resumoGramatica) {
+        const linhaResumo = document.createElement("p");
+        linhaResumo.className = "resumo-linha";
+        linhaResumo.innerHTML = "<strong>Gramática:</strong> ";
+        linhaResumo.appendChild(document.createTextNode(dados.resumoGramatica));
+        resumo.appendChild(linhaResumo);
+    }
+
+    const areaTrace = document.getElementById("traceGlic");
+    areaTrace.innerHTML = "";
+
+    if (dados.trace) {
+        const titulo = document.createElement("h3");
+        titulo.textContent = "Derivação mais à esquerda";
+        areaTrace.appendChild(titulo);
+
+        const pre = document.createElement("pre");
+        pre.style.whiteSpace = "pre-wrap";
+        pre.textContent = dados.trace;
+        areaTrace.appendChild(pre);
+    }
+}
+
+async function analisarGlic() {
+    const payload = {
+        sigma: document.getElementById("sigmaGlic").value.trim(),
+        variaveis: document.getElementById("variaveisGlic").value.trim(),
+        simboloInicial: document.getElementById("simboloInicialGlic").value.trim(),
+        transicoes: document.getElementById("transicoesGlic").value.trim(),
+        cadeia: document.getElementById("cadeiaGlic").value,
+    };
+
+    if (!payload.sigma || !payload.variaveis || !payload.simboloInicial || !payload.transicoes) {
+        alert("Preencha Σ, as variáveis V, o símbolo inicial S e as produções P.");
+        return;
+    }
+
+    btnAnalisarGlic.disabled = true;
+    btnAnalisarGlic.textContent = "Analisando...";
+
+    try {
+        const resposta = await fetch("/api/glic/analisar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+
+        if (!resposta.ok) {
+            throw new Error("Erro HTTP " + resposta.status + " — " + (await resposta.text()));
+        }
+
+        const dados = await resposta.json();
+        renderizarResultadoGlic(dados);
+    } catch (erro) {
+        const section = document.getElementById("resultadoGlic");
+        section.hidden = false;
+        document.getElementById("resumoGlic").innerHTML = "";
+        document.getElementById("traceGlic").innerHTML =
+            `<div class="erro">Falha ao analisar: ${erro.message}</div>`;
+    } finally {
+        btnAnalisarGlic.disabled = false;
+        btnAnalisarGlic.textContent = "Analisar";
+    }
+}
+
+if (btnAnalisarGlic) {
+    btnAnalisarGlic.addEventListener("click", analisarGlic);
+}
+// =======================================================
+// Módulo 4 — Autômato com Pilha (AP)
+// =======================================================
+const TRANSICOES_AP_PADRAO = [
+    { estadoAtual: "q0", simboloLido: "a", simboloTopo: "Z", novoEstado: "q0", simbolosEmpilhar: "AZ" },
+    { estadoAtual: "q0", simboloLido: "a", simboloTopo: "A", novoEstado: "q0", simbolosEmpilhar: "AA" },
+    { estadoAtual: "q0", simboloLido: "b", simboloTopo: "A", novoEstado: "q1", simbolosEmpilhar: "ε" },
+    { estadoAtual: "q1", simboloLido: "b", simboloTopo: "A", novoEstado: "q1", simbolosEmpilhar: "ε" },
+    { estadoAtual: "q1", simboloLido: "ε", simboloTopo: "Z", novoEstado: "q2", simbolosEmpilhar: "Z" },
+];
+
+const corpoTransicoesAP = document.getElementById("corpoTransicoesAP");
+
+function adicionarLinhaTransicaoAP(t = {}) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+        <td><input type="text" class="ap-estadoAtual" value="${t.estadoAtual || ""}" placeholder="q0"></td>
+        <td><input type="text" class="ap-simboloLido" value="${t.simboloLido || ""}" placeholder="a ou ε"></td>
+        <td><input type="text" class="ap-simboloTopo" value="${t.simboloTopo || ""}" placeholder="Z ou ε"></td>
+        <td><input type="text" class="ap-novoEstado" value="${t.novoEstado || ""}" placeholder="q1"></td>
+        <td><input type="text" class="ap-simbolosEmpilhar" value="${t.simbolosEmpilhar || ""}" placeholder="AZ ou ε"></td>
+        <td><button type="button" class="btn-remover" title="Remover">×</button></td>
+    `;
+    tr.querySelector(".btn-remover").addEventListener("click", () => tr.remove());
+    corpoTransicoesAP.appendChild(tr);
+}
+
+function coletarTransicoesAP() {
+    const lista = [];
+    corpoTransicoesAP.querySelectorAll("tr").forEach((tr) => {
+        const t = {
+            estadoAtual: tr.querySelector(".ap-estadoAtual").value.trim(),
+            simboloLido: tr.querySelector(".ap-simboloLido").value.trim(),
+            simboloTopo: tr.querySelector(".ap-simboloTopo").value.trim(),
+            novoEstado: tr.querySelector(".ap-novoEstado").value.trim(),
+            simbolosEmpilhar: tr.querySelector(".ap-simbolosEmpilhar").value.trim(),
+        };
+        if (t.estadoAtual || t.simboloLido || t.simboloTopo || t.novoEstado || t.simbolosEmpilhar) {
+            lista.push(t);
+        }
+    });
+    return lista;
+}
+
+function renderizarPilhaVisual(elementos) {
+    const div = document.createElement("div");
+    div.className = "pilha-visual";
+
+    if (!elementos || elementos.length === 0) {
+        const vazio = document.createElement("span");
+        vazio.className = "pilha-vazia";
+        vazio.textContent = "[vazia]";
+        div.appendChild(vazio);
+        return div;
+    }
+
+    elementos.forEach((simbolo, idx) => {
+        const span = document.createElement("span");
+        const ehTopo = idx === elementos.length - 1;
+        span.className = "celula-pilha" + (ehTopo ? " topo" : "");
+        span.textContent = simbolo;
+        span.title = ehTopo ? "Topo da pilha" : "Base / corpo da pilha";
+        div.appendChild(span);
+    });
+
+    return div;
+}
+
+function renderizarResultadoAP(dados) {
+    const section = document.getElementById("resultadoAP");
+    section.hidden = false;
+
+    const resumo = document.getElementById("resumoAP");
+    resumo.innerHTML = "";
+
+    const badge = document.createElement("span");
+    badge.className = "badge " + (dados.aceita ? "aceita" : "rejeitada");
+    badge.textContent = dados.aceita ? "✓ Cadeia ACEITA" : "✗ Cadeia REJEITADA";
+    resumo.appendChild(badge);
+
+    if (dados.mensagem) {
+        const p = document.createElement("p");
+        p.className = "resumo-linha";
+        p.innerHTML = "<strong>Retorno:</strong> ";
+        p.appendChild(document.createTextNode(dados.mensagem));
+        resumo.appendChild(p);
+    }
+
+    if (dados.estadoFinal) {
+        const p = document.createElement("p");
+        p.className = "resumo-linha";
+        p.innerHTML = "<strong>Estado final:</strong> ";
+        p.appendChild(document.createTextNode(dados.estadoFinal));
+        resumo.appendChild(p);
+    }
+
+    const area = document.getElementById("areaPassosAP");
+    area.innerHTML = "";
+
+    if (!dados.passos || dados.passos.length === 0) return;
+
+    const tabela = document.createElement("table");
+    tabela.className = "tabela-passos";
+    tabela.innerHTML = `
+        <thead>
+            <tr>
+                <th>Passo</th>
+                <th>Estado</th>
+                <th>Leitura</th>
+                <th>Restante</th>
+                <th>Transição</th>
+                <th>Operação na pilha</th>
+                <th>Pilha (base → topo)</th>
+            </tr>
+        </thead>
+    `;
+
+    const tbody = document.createElement("tbody");
+    dados.passos.forEach((p) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td>${p.passo}</td>
+            <td class="estado-atual-passo">${p.estadoAtual}</td>
+            <td>${p.simboloLido}</td>
+            <td><code>${p.cadeiaRestante}</code></td>
+            <td class="transicao-aplicada">${p.transicao}</td>
+            <td>${p.operacaoPilha}</td>
+        `;
+        const tdPilha = document.createElement("td");
+        tdPilha.appendChild(renderizarPilhaVisual(p.pilha));
+        tr.appendChild(tdPilha);
+        tbody.appendChild(tr);
+    });
+
+    tabela.appendChild(tbody);
+    area.appendChild(tabela);
+}
+
+if (corpoTransicoesAP) {
+    TRANSICOES_AP_PADRAO.forEach(adicionarLinhaTransicaoAP);
+
+    document.getElementById("btnAdicionarAP").addEventListener("click", () => {
+        adicionarLinhaTransicaoAP();
+    });
+
+    document.getElementById("btnAnalisarAP").addEventListener("click", async () => {
+        const finais = document.getElementById("estadosFinaisAP").value
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+        const payload = {
+            cadeia: document.getElementById("cadeiaAP").value,
+            estadoInicial: document.getElementById("estadoInicialAP").value.trim(),
+            estadosFinais: finais,
+            simboloInicialPilha: document.getElementById("simboloInicialPilhaAP").value.trim(),
+            transicoes: coletarTransicoesAP(),
+        };
+
+        try {
+            const resp = await fetch("/api/ap/analisar", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const dados = await resp.json();
+            renderizarResultadoAP(dados);
+        } catch (err) {
+            renderizarResultadoAP({
+                aceita: false,
+                mensagem: "Erro ao comunicar com o servidor: " + err.message,
+                passos: [],
+            });
+        }
+    });
+}

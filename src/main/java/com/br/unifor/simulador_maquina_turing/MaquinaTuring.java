@@ -1,74 +1,90 @@
 package com.br.unifor.simulador_maquina_turing;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
+import java.util.*;
 
 public class MaquinaTuring {
-    private String estadoAtual;
-    private String estadoFinal;
-    private Fita fita;
-    private List<Transicao> transicaos = new ArrayList<>();
-    private boolean aceita = false; // indica se a máquina chegou ao estado final
+    public static final int MAX_PASSOS = 2000;
 
-    public MaquinaTuring(String estadoAtual, String estadoFinal, Fita fita) {
-        this.estadoAtual = estadoAtual;
-        this.estadoFinal = estadoFinal;
+    private String estadoAtual;
+    private final Set<String> estadosFinais;
+    private final Fita fita;
+    private final Map<String, Transicao> transicoes = new HashMap<>();
+    private boolean aceita = false;
+    private String mensagem = "";
+
+    public MaquinaTuring(String estadoInicial, String estadoFinal, Fita fita) {
+        this(estadoInicial, parseEstadosFinais(estadoFinal), fita);
+    }
+
+    public MaquinaTuring(String estadoInicial, Set<String> estadosFinais, Fita fita) {
+        this.estadoAtual = estadoInicial;
+        this.estadosFinais = estadosFinais;
         this.fita = fita;
     }
 
-    public void adicionarTransicao(Transicao transicao){
-        transicaos.add(transicao);
+    public void adicionarTransicao(Transicao transicao) {
+        transicoes.put(chave(transicao.getEstadoAtual(), transicao.getSimboloLido()), transicao);
     }
 
-    public List<Passo> executar(){
-        int passo =0;
+    public List<Passo> executar() {
+        int passo = 0;
         List<Passo> passos = new ArrayList<>();
+        aceita = false;
 
-        while(!estadoAtual.equals(estadoFinal)){
-            char simbolo = fita.ler();
-
-            Optional<Transicao> transicaoEntrada = transicaos.stream().filter(transicao -> transicao.getEstadoAtual().equals(estadoAtual)&&transicao.getSimboloLido()==simbolo).findFirst();
-
-            if (transicaoEntrada.isEmpty()){
-                // System.out.println("Máquina parou sem transição válida!");
+        while (!estadosFinais.contains(estadoAtual)) {
+            if (passo >= MAX_PASSOS) {
                 aceita = false;
-                break;
+                mensagem = "Execução interrompida: limite de " + MAX_PASSOS
+                        + " passos atingido (possível loop infinito).";
+                return passos;
             }
 
-            Transicao t = transicaoEntrada.get();
+            char simbolo = fita.ler();
+            Transicao t = transicoes.get(chave(estadoAtual, simbolo));
 
-            // System.out.println("Passo: "+passo);
-            // System.out.println("Estado Atual: "+estadoAtual);
-            // System.out.println("Símbolo lido: "+simbolo);
-            // System.out.println("Fita: "+fita.conteudo());
-            // System.out.println("Cabecote: "+fita.getCabecote());
-            // System.out.println("=====================================================");
+            if (t == null) {
+                aceita = false;
+                mensagem = "Cadeia rejeitada: nenhuma transição definida para ("
+                        + estadoAtual + ", '" + simbolo + "').";
+                return passos;
+            }
 
-            // captura o passo da simulação para ser exposto via REST
             passos.add(new Passo(passo, estadoAtual, simbolo, fita.conteudo(), fita.getCabecote(), t));
 
             fita.escrever(t.getSimboloEscrito());
             fita.mover(t.getMovimento());
-            estadoAtual=t.getNovoEstado();
+            estadoAtual = t.getNovoEstado();
             passo++;
         }
-        // System.out.println("Máquina Finalizada!");
-        // System.out.println("Estado Final: "+estadoAtual);
-        // System.out.println("Fita final: ");
 
-        aceita = estadoAtual.equals(estadoFinal);
+        aceita = true;
+        mensagem = "Cadeia aceita no estado final '" + estadoAtual + "' em " + passo + " passo(s).";
         return passos;
     }
 
-    // getters adicionados para expor o resultado via REST
+    private String chave(String estado, char simbolo) {
+        return estado + "\0" + simbolo;
+    }
+
+    private static Set<String> parseEstadosFinais(String estadoFinal) {
+        Set<String> finais = new LinkedHashSet<>();
+        if (estadoFinal != null && !estadoFinal.isBlank()) {
+            for (String s : estadoFinal.split("[,\\s]+")) {
+                String limpo = s.trim();
+                if (!limpo.isEmpty()) {
+                    finais.add(limpo);
+                }
+            }
+        }
+        return finais;
+    }
+
     public String getEstadoAtual() {
         return estadoAtual;
     }
 
-    public String getEstadoFinal() {
-        return estadoFinal;
+    public Set<String> getEstadosFinais() {
+        return estadosFinais;
     }
 
     public Fita getFita() {
@@ -77,5 +93,9 @@ public class MaquinaTuring {
 
     public boolean isAceita() {
         return aceita;
+    }
+
+    public String getMensagem() {
+        return mensagem;
     }
 }

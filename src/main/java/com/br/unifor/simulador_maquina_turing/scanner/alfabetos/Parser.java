@@ -4,122 +4,106 @@ import com.br.unifor.simulador_maquina_turing.scanner.enums.TokenType;
 import com.br.unifor.simulador_maquina_turing.scanner.exceptions.ParseException;
 
 import java.util.List;
-import java.util.Stack;
 
 public class Parser {
     private final List<Token> tokens;
-    private int current=0;
-    private final Stack<Token> parentheseStack = new Stack<>();
-
+    private int current = 0;
 
     public Parser(List<Token> tokens) {
         this.tokens = tokens;
     }
 
-    public void parser(){
+    public void parser() {
         statement();
-        if(!isAtEnd()){
+        if (!isAtEnd()) {
             Token token = peek();
-            throw new ParseException("Token inesperado apos fim da instrução: "+ token);
+            throw new ParseException("Token inesperado após o fim da instrução: " + token);
         }
-
-        if (!parentheseStack.isEmpty()){
-            Token token = parentheseStack.peek();
-            throw new ParseException("Parentese aberto sem fechamento na posição :" +token.getPosition());
-        }
-
     }
 
     private Token peek() {
-        return  tokens.get(current);
+        return tokens.get(current);
     }
 
     private boolean isAtEnd() {
-        return peek().getType()==TokenType.EOF;
+        return current >= tokens.size() || peek().getType() == TokenType.EOF;
     }
 
-    //S->ID = E
+    // S -> ID = E
     private void statement() {
-        consume(TokenType.ID, "Era esperado o identificador no inicio da atribuição.");
-        consume(TokenType.ASSIGN, "Era esperado '=' apois identificador" );
+        consume(TokenType.ID, "Era esperado o identificador no início da atribuição.");
+        consume(TokenType.ASSIGN, "Era esperado '=' após o identificador.");
         expression();
     }
 
-    //T->F ((* |/) F)*
+    // E -> T ((+ | -) T)*
+    private void expression() {
+        term();
+        while (match(TokenType.PLUS, TokenType.MINUS)) {
+            term();
+        }
+    }
+
+    // T -> F ((* | /) F)*
     private void term() {
         factor();
-        while (match(TokenType.MULTIPLY,TokenType.DIVIDE)){
+        while (match(TokenType.MULTIPLY, TokenType.DIVIDE)) {
             factor();
         }
     }
 
+    private void factor() {
+        if (match(TokenType.NUM)) {
+            return;
+        }
+
+        if (match(TokenType.ID)) {
+            return;
+        }
+
+        if (match(TokenType.LPAREN)) {
+            Token open = previous();
+            expression();
+            consume(TokenType.RPAREN,
+                    "Era esperado ')' para fechar o '(' da posição " + open.getPosition() + ".");
+            return;
+        }
+
+        throw new ParseException("Era esperado número, identificador ou '(' na posição " + peek().getPosition());
+    }
+
     private boolean match(TokenType... types) {
-        for (TokenType type: types){
-            if (check(type)){
+        for (TokenType type : types) {
+            if (check(type)) {
                 advance();
                 return true;
             }
-
         }
         return false;
     }
 
     private Token advance() {
-        if (!isAtEnd()){
+        if (!isAtEnd()) {
             current++;
         }
         return previous();
     }
 
     private boolean check(TokenType type) {
-        if (isAtEnd()){
+        if (isAtEnd()) {
             return type == TokenType.EOF;
         }
-        return peek().getType()==type;
-    }
-
-    private void factor() {
-
-        if (match(TokenType.NUM)){
-            return;
-        }
-
-        if(match(TokenType.ID)){
-            return;
-        }
-
-        if (match(TokenType.LPAREN)){
-            Token open = previous();
-            parentheseStack.push(open);
-
-            expression();
-
-            consume(TokenType.RPAREN, "Era esperado ')' para fechar a expressão");
-            parentheseStack.pop();
-            return;
-        }
-
-        throw new ParseException("Era esperado numero, identificador ou '(' na posição "+peek().getPosition());
+        return peek().getType() == type;
     }
 
     private Token previous() {
-        return tokens.get(current-1);
-    }
-
-    //E->T((+|-) t)*
-    private void expression() {
-        term();
-        while (match(TokenType.PLUS,TokenType.MINUS)){
-            term();
-        }
-
+        return tokens.get(current - 1);
     }
 
     private Token consume(TokenType tokenType, String s) {
-        if (check(tokenType)){
-           return advance();
+        if (check(tokenType)) {
+            return advance();
         }
-        throw new ParseException(s + " Encontrado "+peek());
+        throw new ParseException(s + " Encontrado " + peek());
     }
-
 }

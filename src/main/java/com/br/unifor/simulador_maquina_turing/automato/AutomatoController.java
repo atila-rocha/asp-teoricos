@@ -20,62 +20,94 @@ public class AutomatoController {
         }
         response.setAlfabeto(alfabeto.formatar());
 
-        Set<String> estados = new HashSet<>();
-        if (request.estados != null && !request.estados.isBlank()) {
-            for (String s : request.estados.split("[,\\s]+")) {
-                if (!s.trim().isEmpty()) {
-                    estados.add(s.trim());
-                }
-            }
-        }
+        Set<String> estados = parseConjunto(request.estados);
         if (estados.isEmpty()) {
             return erro(response, "É necessário informar pelo menos um estado.");
         }
 
-        Set<String> estadosFinais = new HashSet<>();
-        if (request.estadosFinais != null && !request.estadosFinais.isBlank()) {
-            for (String s : request.estadosFinais.split("[,\\s]+")) {
-                if (!s.trim().isEmpty()) {
-                    estadosFinais.add(s.trim());
-                }
-            }
+        if (request.estadoInicial == null || request.estadoInicial.isBlank()) {
+            return erro(response, "É necessário informar o estado inicial.");
         }
+        String estadoInicial = request.estadoInicial.trim();
 
-        Map<String, String> transicaoAFD = new HashMap<>();
-        Map<String, List<String>> transicaoAFN = new HashMap<>();
+        Set<String> estadosFinais = parseConjunto(request.estadosFinais);
+
+        Map<String, String> transicaoAFD = new LinkedHashMap<>();
+        Map<String, List<String>> transicaoAFN = new LinkedHashMap<>();
 
         if (request.transicoes != null && !request.transicoes.isBlank()) {
-            for (String linha : request.transicoes.split("[\\n;]")) {
-                linha = linha.trim();
+            String[] linhas = request.transicoes.split("[\\r\\n;]+");
+
+            for (int i = 0; i < linhas.length; i++) {
+                String linha = linhas[i].trim();
                 if (linha.isEmpty()) {
                     continue;
                 }
-                String[] seta = linha.split("->");
-                if (seta.length < 2) {
-                    continue;
+
+                int numeroLinha = i + 1;
+                String[] seta = linha.split("->", -1);
+                if (seta.length != 2) {
+                    return erro(response,
+                            "Transição inválida na entrada " + numeroLinha + ": '" + linha
+                                    + "'. Use o formato estado:simbolo -> destino.");
                 }
-                String chave = seta[0].trim();
-                String[] chavePartes = chave.split(":");
-                if (chavePartes.length < 2) {
-                    continue;
+
+                String[] chavePartes = seta[0].trim().split(":", -1);
+                if (chavePartes.length != 2) {
+                    return erro(response,
+                            "Lado esquerdo inválido na entrada " + numeroLinha + ": '" + seta[0].trim()
+                                    + "'. Use o formato estado:simbolo.");
                 }
+
                 String estadoAtual = chavePartes[0].trim();
-                String simbolo = chavePartes[1].trim();
+                String simbolo = normalizarSimbolo(chavePartes[1].trim());
                 String destinosStr = seta[1].trim();
 
+                if (estadoAtual.isEmpty() || simbolo.isEmpty()) {
+                    return erro(response,
+                            "Estado de origem ou símbolo vazio na entrada " + numeroLinha + ": '" + linha + "'.");
+                }
+                if (destinosStr.isEmpty()) {
+                    return erro(response,
+                            "Estado de destino vazio na entrada " + numeroLinha + ": '" + linha + "'.");
+                }
+
+                String chave = estadoAtual + ":" + simbolo;
+
                 if (request.afn) {
-                    String[] destinos = destinosStr.split(",");
-                    List<String> lista = new ArrayList<>();
-                    for (String d : destinos) {
-                        if (!d.trim().isEmpty()) {
-                            lista.add(d.trim());
+                    List<String> destinosLinha = new ArrayList<>();
+                    for (String d : destinosStr.split(",")) {
+                        String destino = d.trim();
+                        if (!destino.isEmpty()) {
+                            destinosLinha.add(destino);
                         }
                     }
-                    if (!lista.isEmpty()) {
-                        transicaoAFN.computeIfAbsent(estadoAtual + ":" + simbolo, k -> new ArrayList<>()).addAll(lista);
+                    if (destinosLinha.isEmpty()) {
+                        return erro(response,
+                                "Nenhum estado de destino válido na entrada " + numeroLinha + ": '" + linha + "'.");
+                    }
+
+                    List<String> existentes = transicaoAFN.computeIfAbsent(chave, k -> new ArrayList<>());
+                    for (String destino : destinosLinha) {
+                        if (!existentes.contains(destino)) {
+                            existentes.add(destino);
+                        }
                     }
                 } else {
-                    transicaoAFD.put(estadoAtual + ":" + simbolo, destinosStr);
+                    if (destinosStr.contains(",")) {
+                        return erro(response,
+                                "Transição não determinística na entrada " + numeroLinha + ": '" + linha
+                                        + "'. Um AFD só permite um único estado de destino por (estado, símbolo).");
+                    }
+
+                    String destinoAnterior = transicaoAFD.get(chave);
+                    if (destinoAnterior != null && !destinoAnterior.equals(destinosStr)) {
+                        return erro(response,
+                                "Transição duplicada/não determinística para δ(" + estadoAtual + ", " + simbolo
+                                        + "): já aponta para '" + destinoAnterior + "' e recebeu '" + destinosStr + "'.");
+                    }
+
+                    transicaoAFD.put(chave, destinosStr);
                 }
             }
         }
@@ -83,7 +115,7 @@ public class AutomatoController {
         AutomatoFormal automato = new AutomatoFormal(
                 alfabeto,
                 estados,
-                request.estadoInicial,
+                estadoInicial,
                 estadosFinais,
                 transicaoAFD,
                 transicaoAFN,
@@ -97,15 +129,35 @@ public class AutomatoController {
         response.setMensagem(resultado.getMensagem());
         response.setTrace(resultado.getTrace());
 
-        StringBuilder resumo = new StringBuilder();
-        resumo.append("Autômato ").append(request.afn ? "AFN" : "AFD")
-                .append(" Σ=").append(alfabeto.formatar())
-                .append(" estados=").append(request.estados)
-                .append(" inicial=").append(request.estadoInicial)
-                .append(" finais=").append(request.estadosFinais);
-        response.setResumoAutomato(resumo.toString());
+        String finaisFormatados = estadosFinais.isEmpty() ? "∅" : String.join(", ", estadosFinais);
+        String resumo = "Autômato " + (request.afn ? "AFN" : "AFD")
+                + " | Σ=" + alfabeto.formatar()
+                + " | Q={" + String.join(", ", estados) + "}"
+                + " | q0=" + estadoInicial
+                + " | F={" + finaisFormatados + "}";
+        response.setResumoAutomato(resumo);
 
         return response;
+    }
+
+    private Set<String> parseConjunto(String texto) {
+        Set<String> conjunto = new LinkedHashSet<>();
+        if (texto != null && !texto.isBlank()) {
+            for (String item : texto.split("[,\\s]+")) {
+                String limpo = item.trim();
+                if (!limpo.isEmpty()) {
+                    conjunto.add(limpo);
+                }
+            }
+        }
+        return conjunto;
+    }
+
+    private String normalizarSimbolo(String simbolo) {
+        if ("eps".equalsIgnoreCase(simbolo)) {
+            return "eps";
+        }
+        return simbolo;
     }
 
     private AutomatoResponse erro(AutomatoResponse response, String mensagem) {

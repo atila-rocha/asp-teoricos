@@ -18,6 +18,12 @@
                     data-alvo="view-linguagem">Linguagens Formais</button>
             <button type="button" class="aba" role="tab" aria-selected="false"
                     data-alvo="view-automato">Autômato Finito</button>
+            <button type="button" class="aba" role="tab" aria-selected="false"
+                    data-alvo="view-glic">Gramática Livre de Contexto</button>
+            <button type="button" class="aba" role="tab" aria-selected="false"
+                    data-alvo="view-ap">Autômato com Pilha</button>
+            <button type="button" class="aba" role="tab" aria-selected="false"
+                    data-alvo="view-scanner">Scanner / Lexer</button>
         </nav>
     </header>
 
@@ -157,7 +163,7 @@
                     </div>
                     <div class="campo">
                         <label for="estadosFinaisAutomato">Finais (vírgula):</label>
-                        <input type="text" id="estadosFinaisAutomato" placeholder="Ex.: q2" value="q2">
+                        <input type="text" id="estadosFinaisAutomato" placeholder="Ex.: q2" value="q1">
                     </div>
                 </div>
 
@@ -167,7 +173,7 @@
                               placeholder="Ex.: q0:a->q1 (AFD)
 ou
 q0:a->q1,q2 (AFN)">q0:a->q1</textarea>
-                    <small>AFD: único destino. AFN: destinos separados por vírgula.</small>
+                    <small>AFD: único destino. AFN: destinos separados por vírgula (aceita transição vazia com <code>ε</code> ou <code>λ</code>).</small>
                 </div>
 
                 <div class="linha">
@@ -196,6 +202,104 @@ q0:a->q1,q2 (AFN)">q0:a->q1</textarea>
             </section>
         </div>
 
+        <!-- aba: gramática livre de contexto (Módulo 3) -->
+        <div id="view-glic" class="view" hidden>
+            <section id="entradaGlic" class="card">
+                <h2>Gramática Livre de Contexto (GLC)</h2>
+
+                <div class="linha">
+                    <div class="campo">
+                        <label for="sigmaGlic">Alfabeto Σ (terminais):</label>
+                        <input type="text" id="sigmaGlic" placeholder="Ex.: a,b" value="a,b">
+                        <small>Símbolos terminais de 1 caractere.</small>
+                    </div>
+                    <div class="campo">
+                        <label for="variaveisGlic">Variáveis V (não-terminais):</label>
+                        <input type="text" id="variaveisGlic" placeholder="Ex.: S,A,B" value="S">
+                        <small>Separe por vírgula (ex.: <code>S,A,B</code>).</small>
+                    </div>
+                    <div class="campo">
+                        <label for="simboloInicialGlic">Símbolo inicial S:</label>
+                        <input type="text" id="simboloInicialGlic" placeholder="Ex.: S" value="S">
+                    </div>
+                </div>
+
+                <div class="campo">
+                    <label for="transicoesGlic">Produções P (formato: A -> α | β):</label>
+                    <textarea id="transicoesGlic" rows="4" spellcheck="false"
+                              placeholder="Ex.: S -> aSb | ε">S -> aSb | ε</textarea>
+                    <small>Separe produções por <code>;</code> ou quebra de linha. Use <code>ε</code> ou <code>λ</code> para cadeia vazia.</small>
+                </div>
+
+                <div class="campo">
+                    <label for="cadeiaGlic">Cadeia de entrada:</label>
+                    <input type="text" id="cadeiaGlic" placeholder="Ex.: aabb (ou vazio / ε)" value="aabb">
+                </div>
+
+                <div class="acoes">
+                    <button type="button" id="btnAnalisarGlic" class="btn principal">Analisar</button>
+                </div>
+            </section>
+
+            <section id="resultadoGlic" class="card" hidden>
+                <h2>Resultado da análise</h2>
+                <div id="resumoGlic"></div>
+                <div id="traceGlic"></div>
+            </section>
+        </div>
+        <!-- aba: autômato com pilha (Módulo 4) -->
+        <div id="view-ap" class="view" hidden>
+            <section id="entradaAP" class="card">
+                <h2>Autômato com Pilha (AP)</h2>
+
+                <div class="campo">
+                    <label for="cadeiaAP">Cadeia de entrada:</label>
+                    <input type="text" id="cadeiaAP" placeholder="Ex.: aabb" value="aabb">
+                    <small>Exemplo pré-carregado: <code>L = { aⁿbⁿ | n ≥ 1 }</code>.</small>
+                </div>
+
+                <div class="linha">
+                    <div class="campo">
+                        <label for="estadoInicialAP">Estado inicial:</label>
+                        <input type="text" id="estadoInicialAP" value="q0">
+                    </div>
+                    <div class="campo">
+                        <label for="estadosFinaisAP">Estados finais (vírgula):</label>
+                        <input type="text" id="estadosFinaisAP" value="q2">
+                    </div>
+                    <div class="campo">
+                        <label for="simboloInicialPilhaAP">Símbolo inicial da pilha:</label>
+                        <input type="text" id="simboloInicialPilhaAP" maxlength="1" value="Z">
+                    </div>
+                </div>
+
+                <h3>Transições δ(estado, leitura, topo) → (novoEstado, empilhar)</h3>
+                <table id="tabelaTransicoesAP">
+                    <thead>
+                        <tr>
+                            <th>Estado atual</th>
+                            <th>Lê (ou ε)</th>
+                            <th>Topo (ou ε)</th>
+                            <th>Novo estado</th>
+                            <th>Empilha (ou ε)</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="corpoTransicoesAP"></tbody>
+                </table>
+
+                <div class="acoes">
+                    <button type="button" id="btnAdicionarAP" class="btn secundario">+ Adicionar transição</button>
+                    <button type="button" id="btnAnalisarAP" class="btn principal">Simular AP</button>
+                </div>
+            </section>
+
+            <section id="resultadoAP" class="card" hidden>
+                <h2>Resultado da simulação (AP)</h2>
+                <div id="resumoAP"></div>
+                <div id="areaPassosAP"></div>
+            </section>
+        </div>
         <!-- aba: scanner / lexer -->
         <div id="view-scanner" class="view" hidden>
             <section id="entradaScanner" class="card">

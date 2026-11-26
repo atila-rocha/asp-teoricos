@@ -5,29 +5,21 @@ import com.br.unifor.simulador_maquina_turing.nucleo.EntradaInvalidaException;
 import java.util.*;
 
 /**
- * Motor de análise de Gramática Livre de Contexto (GLC).
- *
- * <p>Suporta gramáticas no formato:
- *   G = (V, Σ, P, S) onde:
- *   V = variáveis não-terminais
- *   Σ = alfabeto de terminais
- *   P = produções (A -> α | β | ...)
- *   S = símbolo inicial</p>
- *
- * <p>Suporta derivação esquerda e verificação de pertinência de cadeia.</p>
+ * Motor de análise de Gramática Livre de Contexto (GLC): G = (V, Σ, P, S).
+ * Realiza busca em largura (BFS) por derivação mais à esquerda com poda
+ * por prefixo/sufixo terminal e proteção contra ciclos.
  */
 public final class GlicFormal {
 
+    private static final int MAX_ESTADOS_EXPLORADOS = 25_000;
+
     private final Alfabeto alfabeto;
     private final Set<String> variaveis;
-    private final Map<String, List<String>> producoes; // variavel -> [sequencias]
+    private final Map<String, List<String>> producoes; // variavel -> produções ("" representa ε)
     private final String simboloInicial;
 
-    /**
-     * Construtor interno. Use o factory {@link #de(String, String, String, String)}.
-     */
     GlicFormal(Alfabeto alfabeto, Set<String> variaveis,
-                       Map<String, List<String>> producoes, String simboloInicial) {
+               Map<String, List<String>> producoes, String simboloInicial) {
         this.alfabeto = alfabeto;
         this.variaveis = variaveis;
         this.producoes = producoes;
@@ -35,23 +27,28 @@ public final class GlicFormal {
     }
 
     /**
-     * Fábrica para criar um GlicFormal a partir da descrição textual.
-     *
-     * @param sigma       Alfabeto Σ, ex.: "a,b"
-     * @param variaveis   Variáveis não-terminais, ex.: "S,A,B"
-     * @param transicoes  Produções, ex.: "S->aA|b; A->a|ε"
-     * @param simboloInicial  Simbolo inicial, ex.: "S"
-     * @throws EntradaInvalidaException se a configuração for inválida
+     * Fábrica para criar e validar uma GLC a partir da descrição textual.
+     * Aceita produções separadas por ';' ou quebra de linha, usando '->' ou '→',
+     * e cadeia vazia representada por 'ε' ou 'λ'.
      */
-    public static GlicFormal de(String sigma, String variaveis,
-                                String transicoes, String simboloInicial) {
+    public static GlicFormal de(String sigma, String variaveisTexto,
+                                String producoesTexto, String simboloInicial) {
         Alfabeto alfabeto = Alfabeto.de(sigma);
 
         Set<String> vars = new LinkedHashSet<>();
-        if (variaveis != null && !variaveis.isBlank()) {
-            for (String v : variaveis.split("[,\\s]+")) {
-                if (!v.trim().isEmpty()) {
-                    vars.add(v.trim());
+        if (variaveisTexto != null && !variaveisTexto.isBlank()) {
+            for (String v : variaveisTexto.split("[,\\s]+")) {
+                String limpo = v.trim();
+                if (!limpo.isEmpty()) {
+                    if (limpo.length() != 1) {
+                        throw new EntradaInvalidaException(
+                                "Cada variável não-terminal deve ter exatamente 1 caractere (encontrado: '" + limpo + "').");
+                    }
+                    if (alfabeto.pertence(limpo.charAt(0))) {
+                        throw new EntradaInvalidaException(
+                                "O símbolo '" + limpo + "' não pode pertencer simultaneamente a V e a Σ.");
+                    }
+                    vars.add(limpo);
                 }
             }
         }
@@ -59,216 +56,224 @@ public final class GlicFormal {
             throw new EntradaInvalidaException("É necessário informar pelo menos uma variável não-terminal.");
         }
 
-        // Verificar se símbolo inicial está nas variáveis
-        if (!vars.contains(simboloInicial.trim())) {
+        if (simboloInicial == null || simboloInicial.isBlank()) {
+            throw new EntradaInvalidaException("É necessário informar o símbolo inicial.");
+        }
+        String inicial = simboloInicial.trim();
+        if (!vars.contains(inicial)) {
             throw new EntradaInvalidaException(
-                    "O símbolo inicial '" + simboloInicial.trim() + "' não está nas variáveis informadas.");
+                    "O símbolo inicial '" + inicial + "' não está nas variáveis informadas " + vars + ".");
         }
 
-        // Parsear produções: "A->aB|b|ε; B->a|ε"
+        if (producoesTexto == null || producoesTexto.isBlank()) {
+            throw new EntradaInvalidaException("É necessário informar pelo menos uma produção.");
+        }
+
         Map<String, List<String>> producoes = new LinkedHashMap<>();
-        String[] blocos = transicoes.split("[;]");
-        for (String bloco : blocos) {
-            bloco = bloco.trim();
+        String[] blocos = producoesTexto.split("[;\\r\\n]+");
+        for (String blocoBruto : blocos) {
+            String bloco = blocoBruto.trim();
             if (bloco.isEmpty()) {
                 continue;
             }
-            String[] partes = bloco.split("->");
-            if (partes.length < 2) {
-                continue; // formato inválido, ignora
+            String[] partes = bloco.split("->|→");
+            if (partes.length != 2) {
+                throw new EntradaInvalidaException(
+                        "Produção malformada: '" + bloco + "'. Use o formato 'A -> α | β'.");
             }
+
             String variavel = partes[0].trim();
-            String[] sequencias = partes[1].split("[|]");
-            List<String> lista = new ArrayList<>();
-            for (String seq : sequencias) {
-                seq = seq.trim();
-                if (!seq.isEmpty()) {
-                    // Validar que todos os símbolos da sequência pertencem a Σ ∪ V
-                    boolean valida = true;
-                    for (char c : seq.toCharArray()) {
+            if (!vars.contains(variavel)) {
+                throw new EntradaInvalidaException(
+                        "Lado esquerdo '" + variavel + "' em '" + bloco + "' não pertence às variáveis V = " + vars + ".");
+            }
+
+            String[] alternativas = partes[1].split("\\|", -1);
+            List<String> lista = producoes.computeIfAbsent(variavel, k -> new ArrayList<>());
+
+            for (String altBruta : alternativas) {
+                String alt = altBruta.trim();
+                if (alt.isEmpty()) {
+                    throw new EntradaInvalidaException(
+                            "Alternativa vazia em '" + bloco + "'. Use 'ε' ou 'λ' para produção vazia.");
+                }
+
+                String normalizada;
+                if (alt.equals("ε") || alt.equals("λ")) {
+                    normalizada = "";
+                } else {
+                    for (char c : alt.toCharArray()) {
                         if (!alfabeto.pertence(c) && !vars.contains(Character.toString(c))) {
-                            valida = false;
-                            break;
+                            throw new EntradaInvalidaException(
+                                    "Símbolo '" + c + "' na produção '" + variavel + " -> " + alt
+                                            + "' não pertence a V ∪ Σ.");
                         }
                     }
-                    if (valida) {
-                        lista.add(seq);
-                    }
+                    normalizada = alt;
                 }
-            }
-            if (!lista.isEmpty()) {
-                producoes.computeIfAbsent(variavel, k -> new ArrayList<>()).addAll(lista);
+
+                if (!lista.contains(normalizada)) {
+                    lista.add(normalizada);
+                }
             }
         }
 
         if (producoes.isEmpty()) {
-            throw new EntradaInvalidaException("É necessário informar pelo menos uma produção (transição).");
+            throw new EntradaInvalidaException("É necessário informar pelo menos uma produção.");
         }
 
-        return new GlicFormal(alfabeto, vars, producoes, simboloInicial.trim());
+        return new GlicFormal(alfabeto, vars, producoes, inicial);
     }
 
     /**
-     * Verifica se a cadeia pertence à linguagem da gramática (derivação esquerda).
-     * <p>
-     * Algoritmo: simulação iterativa de derivação esquerda.
-     * A cada etapa, o non-terminal da esquerda é expandido usando as produções.
-     * O processo continua até que apenas terminais restem ou se atinja um limite de passos.
-     * </p>
-     *
-     * @param cadeia Cadeia de entrada a ser testada
-     * @return par (aceita, trace da derivação)
+     * Verifica se a cadeia pertence à linguagem L(G) usando derivação mais à esquerda (BFS).
      */
     public Result analisar(String cadeia) {
-        String cadeiaValidada = cadeia == null ? "" : cadeia;
+        String cadeiaValidada = cadeia == null ? "" : cadeia.trim();
+        if (cadeiaValidada.equals("ε") || cadeiaValidada.equals("λ")) {
+            cadeiaValidada = "";
+        }
 
-        // Validar que todos os símbolos da cadeia pertencem a Σ
+        String resumo = "GLC Σ=" + alfabeto.formatar()
+                + " V=" + variaveis
+                + " S=" + simboloInicial
+                + " P={" + formatarProducoes() + "}";
+
         try {
             alfabeto.validarCadeia(cadeiaValidada);
         } catch (EntradaInvalidaException e) {
-            return new Result(false, "Símbolo fora de Σ: " + e.getMessage(), "", alfabeto.formatar(),
-                    "GLC Σ=" + alfabeto.formatar() + " V=" + variaveis + " S=" + simboloInicial + " P=" + formatarProducoes());
+            return new Result(false, "Símbolo fora de Σ: " + e.getMessage(), "", alfabeto.formatar(), resumo);
         }
 
-        // Se cadeia vazia (λ), verificar se S derives λ
-        if (cadeiaValidada.isEmpty()) {
-            // Verificar se existe produção S -> λ ou derivação para λ
-            boolean derivaLambda = derivaLambda(simboloInicial);
-            if (derivaLambda) {
-                String trace = "passo 0: δ(λ, ε) = aceita (λ derivado de S)\n";
-                return new Result(true, "Cadeia λ aceita.", trace,
-                        alfabeto.formatar(),
-                        "GLC Σ=" + alfabeto.formatar() + " V=" + variaveis + " S=" + simboloInicial);
-            } else {
-                return new Result(false, "Cadeia λ rejeitada: λ não deriva de S.", "",
-                        alfabeto.formatar(),
-                        "GLC Σ=" + alfabeto.formatar() + " V=" + variaveis + " S=" + simboloInicial);
-            }
-        }
-
-        // Derivação esquerda iterativa
-        String trace = derivarEsquerdaIterativo(cadeiaValidada);
-
-        boolean aceita = trace != null && !trace.isEmpty() && trace.contains("ACEITA");
-        String mensagem = aceita ? "Cadeia aceita." : "Cadeia rejeitada (não há derivação).";
-
-        return new Result(aceita, mensagem, trace, alfabeto.formatar(),
-                "GLC Σ=" + alfabeto.formatar() + " V=" + variaveis + " S=" + simboloInicial);
+        return derivarEsquerdaBFS(cadeiaValidada, resumo);
     }
 
-    /**
-     * Derivação esquerda iterativa: simula o processo de expandir o non-terminal da
-     * esquerda para a direita, passo a passo, até obter apenas terminais.
-     */
-    private String derivarEsquerdaIterativo(String cadeiaObjetivo) {
-        String sentencial = simboloInicial;
-        StringBuilder traceBuilder = new StringBuilder();
-        int maxPassos = Math.max(cadeiaObjetivo.length() + 5, 20);
+    private Result derivarEsquerdaBFS(String cadeiaObjetivo, String resumo) {
+        record NoDerivacao(String forma, List<String> passos) {}
 
-        for (int passo = 0; passo < maxPassos; passo++) {
-            // Construir trace deste passo
-            String passoStr = (passo > 0 ? "passo " + passo + ": " : "");
-            
-            // Verificar se sentencial contém apenas terminais (não está em variaveis)
-            boolean soTerminais = true;
-            for (int i = 0; i < sentencial.length(); i++) {
-                char c = sentencial.charAt(i);
-                if (variaveis.contains(Character.toString(c))) {
-                    soTerminais = false;
-                    break;
+        Queue<NoDerivacao> fila = new ArrayDeque<>();
+        Set<String> visitados = new HashSet<>();
+
+        fila.add(new NoDerivacao(simboloInicial, List.of()));
+        visitados.add(simboloInicial);
+
+        int maxComprimento = Math.max(cadeiaObjetivo.length() * 2 + 4, 14);
+        int explorados = 0;
+
+        while (!fila.isEmpty() && explorados < MAX_ESTADOS_EXPLORADOS) {
+            NoDerivacao atual = fila.poll();
+            explorados++;
+
+            String forma = atual.forma();
+            int idxPrimeiroNT = encontrarPrimeiroNaoTerminal(forma);
+
+            // Forma composta apenas por terminais
+            if (idxPrimeiroNT == -1) {
+                if (forma.equals(cadeiaObjetivo)) {
+                    String trace = montarTraceSucesso(atual.passos(), cadeiaObjetivo);
+                    String exibicao = cadeiaObjetivo.isEmpty() ? "ε" : cadeiaObjetivo;
+                    return new Result(true, "Cadeia \"" + exibicao + "\" aceita pela GLC.",
+                            trace, alfabeto.formatar(), resumo);
                 }
+                continue;
             }
 
-            if (soTerminais) {
-                // Todos terminais: verificar se corresponde à cadeia objetivo
-                if (sentencial.equals(cadeiaObjetivo)) {
-                    traceBuilder.append(passoStr).append("DERIVACAO CONCLUIDA - cadeias iguais: ")
-                            .append(sentencial).append("\n");
-                    return traceBuilder.toString() + "ACEITA";
-                } else {
-                    traceBuilder.append(passoStr).append("DERIVACAO CONCLUIDA - cadeias diferentes: ")
-                            .append(sentencial).append(" vs ").append(cadeiaObjetivo).append("\n");
-                    return traceBuilder.toString() + "REJEITA (cadeias diferentes)";
+            // Poda 1: prefixo terminal já fixado precisa casar com o início da cadeia
+            String prefixo = forma.substring(0, idxPrimeiroNT);
+            if (!cadeiaObjetivo.startsWith(prefixo)) {
+                continue;
+            }
+
+            // Poda 2: sufixo terminal já fixado precisa casar com o fim da cadeia
+            int idxUltimoNT = encontrarUltimoNaoTerminal(forma);
+            String sufixo = forma.substring(idxUltimoNT + 1);
+            if (!cadeiaObjetivo.endsWith(sufixo)) {
+                continue;
+            }
+
+            // Poda 3: quantidade de terminais nunca diminui em uma GLC
+            if (contarTerminais(forma) > cadeiaObjetivo.length()) {
+                continue;
+            }
+
+            // Expande o não-terminal mais à esquerda
+            String nt = forma.substring(idxPrimeiroNT, idxPrimeiroNT + 1);
+            List<String> regras = producoes.getOrDefault(nt, List.of());
+
+            for (String rhs : regras) {
+                String novaForma = forma.substring(0, idxPrimeiroNT) + rhs + forma.substring(idxPrimeiroNT + 1);
+
+                if (novaForma.length() > maxComprimento) {
+                    continue;
                 }
-            }
-
-            // Encontrar o leftmost non-terminal (primeiro character que é uma variável)
-            int idxNT = -1;
-            for (int i = 0; i < sentencial.length(); i++) {
-                if (variaveis.contains(Character.toString(sentencial.charAt(i)))) {
-                    idxNT = i;
-                    break;
+                if (!visitados.add(novaForma)) {
+                    continue;
                 }
-            }
 
-            if (idxNT == -1) {
-                // Nenhum non-terminal encontrado inesperadamente
-                traceBuilder.append(passoStr).append("ERRO: nao encontrou non-terminal em ").append(sentencial).append("\n");
-                return traceBuilder.toString() + "REJEITA (erro na derivada)";
-            }
+                String deStr = forma.isEmpty() ? "ε" : forma;
+                String paraStr = novaForma.isEmpty() ? "ε" : novaForma;
+                String rhsStr = rhs.isEmpty() ? "ε" : rhs;
 
-            // Pegar o non-terminal da esquerda
-            String nt = sentencial.substring(idxNT, idxNT + 1);
+                List<String> novosPassos = new ArrayList<>(atual.passos().size() + 1);
+                novosPassos.addAll(atual.passos());
+                novosPassos.add("Passo " + (atual.passos().size() + 1) + ": "
+                        + deStr + " ⇒ " + paraStr + "   [regra: " + nt + " -> " + rhsStr + "]");
 
-            // Tentar todas as produções para este non-terminal
-            List<String> sequencias = producoes.get(nt);
-            if (sequencias == null) {
-                traceBuilder.append(passoStr).append("Nenhuma producao para ").append(nt).append("\n");
-                return traceBuilder.toString() + "REJEITA (nenhuma producao)";
-            }
-
-            boolean aplicou = false;
-            for (String seq : sequencias) {
-                // Substituir o non-terminal pelo RHS da produção
-                String novoSentencial = sentencial.substring(0, idxNT) + seq + sentencial.substring(idxNT + 1);
-                
-                traceBuilder.append(passoStr).append("Aplicou producao S->").append(seq)
-                        .append(" sentencial=").append(novoSentencial).append("\n");
-
-                sentencial = novoSentencial;
-                aplicou = true;
-                break; // Aplica a primeira produção que funcionar (estratégia greedy)
-            }
-
-            if (!aplicou) {
-                traceBuilder.append(passoStr).append("Nao conseguiu aplicar nenhuma producao\n");
-                return traceBuilder.toString() + "REJEITA (dead end)";
+                fila.add(new NoDerivacao(novaForma, novosPassos));
             }
         }
 
-        // Excedeu máximo de passos
-        traceBuilder.append("Excedeu limite de passos ").append(maxPassos).append("\n");
-        return traceBuilder.toString() + "REJEITA (limite de passos excedido)";
+        String exibicao = cadeiaObjetivo.isEmpty() ? "ε" : cadeiaObjetivo;
+        boolean atingiuLimite = explorados >= MAX_ESTADOS_EXPLORADOS;
+        String motivo = atingiuLimite
+                ? "Limite de busca atingido (" + MAX_ESTADOS_EXPLORADOS + " formas sentenciais exploradas) sem encontrar derivação."
+                : "Não existe derivação mais à esquerda a partir de " + simboloInicial + " para \"" + exibicao + "\".";
+
+        String traceRejeicao = "Forma inicial: " + simboloInicial + "\n"
+                + motivo + "\n"
+                + "Formas sentenciais exploradas: " + explorados;
+
+        return new Result(false, "Cadeia \"" + exibicao + "\" rejeitada.", traceRejeicao, alfabeto.formatar(), resumo);
     }
 
-    /**
-     * Verifica se uma variável deriva diretamente ou indiretamente a cadeia vazia (λ).
-     */
-    private boolean derivaLambda(String variavel) {
-        if (!variaveis.contains(variavel)) {
-            return false;
+    private String montarTraceSucesso(List<String> passos, String cadeiaObjetivo) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Forma inicial: ").append(simboloInicial).append("\n");
+        for (String passo : passos) {
+            sb.append(passo).append("\n");
         }
-        List<String> seqs = producoes.get(variavel);
-        if (seqs == null) {
-            return false;
-        }
-        for (String seq : seqs) {
-            if (seq.isEmpty() || seq.equals("ε")) {
-                return true;
-            }
-            boolean todosLambda = true;
-            for (char c : seq.toCharArray()) {
-                String simbolo = Character.toString(c);
-                if (!variaveis.contains(simbolo) || !derivaLambda(simbolo)) {
-                    todosLambda = false;
-                    break;
-                }
-            }
-            if (todosLambda) {
-                return true;
+        String exibicao = cadeiaObjetivo.isEmpty() ? "ε" : cadeiaObjetivo;
+        sb.append("Derivação concluída em ").append(passos.size())
+                .append(" passo(s) para \"").append(exibicao).append("\".");
+        return sb.toString();
+    }
+
+    private int encontrarPrimeiroNaoTerminal(String forma) {
+        for (int i = 0; i < forma.length(); i++) {
+            if (variaveis.contains(Character.toString(forma.charAt(i)))) {
+                return i;
             }
         }
-        return false;
+        return -1;
+    }
+
+    private int encontrarUltimoNaoTerminal(String forma) {
+        for (int i = forma.length() - 1; i >= 0; i--) {
+            if (variaveis.contains(Character.toString(forma.charAt(i)))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int contarTerminais(String forma) {
+        int count = 0;
+        for (int i = 0; i < forma.length(); i++) {
+            if (!variaveis.contains(Character.toString(forma.charAt(i)))) {
+                count++;
+            }
+        }
+        return count;
     }
 
     String formatarProducoes() {
@@ -277,12 +282,13 @@ public final class GlicFormal {
             if (sb.length() > 0) {
                 sb.append("; ");
             }
-            sb.append(e.getKey()).append("->");
+            sb.append(e.getKey()).append(" -> ");
             for (int i = 0; i < e.getValue().size(); i++) {
                 if (i > 0) {
-                    sb.append("|");
+                    sb.append(" | ");
                 }
-                sb.append(e.getValue().get(i));
+                String rhs = e.getValue().get(i);
+                sb.append(rhs.isEmpty() ? "ε" : rhs);
             }
         }
         return sb.toString();
