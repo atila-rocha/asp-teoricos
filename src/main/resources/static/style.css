@@ -1,0 +1,380 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    background: #f0f2f5;
+    color: #1f2933;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    background: #1e3a5f;
+    color: #fff;
+    padding: 24px 32px;
+}
+
+header h1 {
+    font-size: 1.6rem;
+}
+
+.subtitulo {
+    margin-top: 4px;
+    color: #cbd5e1;
+    font-size: 0.95rem;
+}
+
+main {
+    flex: 1;
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px 16px;
+}
+
+.card {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    padding: 24px;
+    margin-bottom: 24px;
+}
+
+h2 {
+    font-size: 1.2rem;
+    margin-bottom: 16px;
+    color: #1e3a5f;
+}
+
+h3 {
+    font-size: 1rem;
+    margin: 20px 0 10px;
+    color: #334155;
+}
+
+.campo {
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+}
+
+.campo label {
+    font-weight: 600;
+    margin-bottom: 6px;
+    font-size: 0.9rem;
+}
+
+.campo small {
+    color: #64748b;
+    margin-top: 4px;
+}
+
+.linha {
+    display: flex;
+    gap: 16px;
+}
+
+.linha .campo {
+    flex: 1;
+}
+
+.linha .campo.largo {
+    flex: 2;
+}
+
+input[type="text"],
+input[type="number"],
+select {
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    font-family: "Consolas", "Courier New", monospace;
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus,
+select:focus {
+    outline: 2px solid #3b82f6;
+    border-color: #3b82f6;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 16px;
+}
+
+th,
+td {
+    border: 1px solid #e2e8f0;
+    padding: 8px;
+    text-align: center;
+    font-size: 0.9rem;
+}
+
+th {
+    background: #f1f5f9;
+    color: #334155;
+}
+
+td input[type="text"],
+td select {
+    width: 100%;
+    min-width: 70px;
+}
+
+.btn-remover {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.btn-remover:hover {
+    background: #fecaca;
+}
+
+.acoes {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.btn {
+    padding: 10px 18px;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn.principal {
+    background: #1e3a5f;
+    color: #fff;
+}
+
+.btn.principal:hover {
+    background: #16304e;
+}
+
+.btn.secundario {
+    background: #e2e8f0;
+    color: #1e293b;
+}
+
+.btn.secundario:hover {
+    background: #cbd5e1;
+}
+
+#resumo {
+    margin-bottom: 16px;
+}
+
+.badge {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.badge.aceita {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.badge.rejeitada {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.resumo-linha {
+    margin-top: 10px;
+    font-size: 0.95rem;
+}
+
+.resumo-linha strong {
+    color: #334155;
+}
+
+.fita-celulas {
+    display: inline-flex;
+    gap: 2px;
+    font-family: "Consolas", "Courier New", monospace;
+}
+
+.fita-celulas .celula {
+    min-width: 22px;
+    padding: 4px 6px;
+    text-align: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    background: #f8fafc;
+}
+
+.fita-celulas .celula.cabecote {
+    background: #fef08a;
+    border-color: #eab308;
+    font-weight: 700;
+}
+
+.tabela-passos {
+    width: 100%;
+    margin-top: 12px;
+}
+
+.tabela-passos td,
+.tabela-passos th {
+    vertical-align: middle;
+    padding: 6px 8px;
+}
+
+.transicao-aplicada {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 0.85rem;
+    color: #4338ca;
+    white-space: nowrap;
+}
+
+.estado-atual-passo {
+    font-weight: 700;
+    color: #1e3a5f;
+}
+
+.erro {
+    background: #fff7ed;
+    border: 1px solid #fdba74;
+    color: #9a3412;
+    border-radius: 6px;
+    padding: 12px 16px;
+    font-size: 0.95rem;
+}
+
+footer {
+    text-align: center;
+    padding: 16px;
+    color: #64748b;
+    font-size: 0.85rem;
+}
+
+/* abas do cabeçalho */
+.abas {
+    display: flex;
+    gap: 8px;
+    margin-top: 18px;
+}
+
+.aba {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #e2e8f0;
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.aba:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.aba.ativa {
+    background: #f0f2f5;
+    border-color: #f0f2f5;
+    color: #1e3a5f;
+}
+
+textarea {
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    font-family: "Consolas", "Courier New", monospace;
+    resize: vertical;
+}
+
+textarea:focus {
+    outline: 2px solid #3b82f6;
+    border-color: #3b82f6;
+}
+
+.campo code {
+    background: #f1f5f9;
+    border-radius: 4px;
+    padding: 1px 4px;
+    font-family: "Consolas", "Courier New", monospace;
+}
+
+.tabela-tokens td,
+.tabela-tokens th {
+    padding: 6px 8px;
+}
+
+.tabela-tokens .lexema,
+.tabela-tokens .tipo-token {
+    font-family: "Consolas", "Courier New", monospace;
+}
+
+.tabela-tokens .lexema {
+    font-weight: 700;
+    color: #1e3a5f;
+}
+
+/* linguagens formais: símbolos, Σ* e Σ+ */
+.bloco-resultado {
+    margin-top: 18px;
+}
+
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.chip {
+    font-family: "Consolas", "Courier New", monospace;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 0.9rem;
+    color: #1e3a5f;
+}
+
+.chip.lambda {
+    color: #64748b;
+    font-style: italic;
+}
+
+.legenda-conjunto {
+    color: #64748b;
+    font-size: 0.85rem;
+}
+
+/*  responsividade */
+@media (max-width: 640px) {
+    .linha {
+        flex-direction: column;
+        gap: 0;
+    }
+
+    .acoes {
+        flex-direction: column;
+    }
+
+    .abas {
+        flex-direction: column;
+    }
+}

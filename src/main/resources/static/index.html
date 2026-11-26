@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Modelos Computacionais</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <h1 id="tituloPagina">Simulador de Máquina de Turing</h1>
+        <p class="subtitulo" id="subtituloPagina">Configure a máquina, informe a cadeia de entrada e simule a validação.</p>
+
+        <nav class="abas" role="tablist">
+            <button type="button" class="aba ativa" role="tab" aria-selected="true"
+                    data-alvo="view-turing">Máquina de Turing</button>
+            <button type="button" class="aba" role="tab" aria-selected="false"
+                    data-alvo="view-linguagem">Linguagens Formais</button>
+            <button type="button" class="aba" role="tab" aria-selected="false"
+                    data-alvo="view-automato">Autômato Finito</button>
+        </nav>
+    </header>
+
+    <main>
+        <!-- aba: simulador de Máquina de Turing -->
+        <div id="view-turing" class="view">
+            <!-- configuracao da máquina -->
+            <section id="configuracao" class="card">
+                <h2>Configuração</h2>
+
+                <div class="campo">
+                    <label for="cadeia">Cadeia de entrada:</label>
+                    <input type="text" id="cadeia" placeholder="Ex.: 000100" value="000100">
+                    <small>Use o símbolo B para representar o branco da fita, se necessário.</small>
+                </div>
+
+                <div class="linha">
+                    <div class="campo">
+                        <label for="estadoInicial">Estado inicial:</label>
+                        <input type="text" id="estadoInicial" value="q0">
+                    </div>
+                    <div class="campo">
+                        <label for="estadoFinal">Estado final (aceitação):</label>
+                        <input type="text" id="estadoFinal" value="q3">
+                    </div>
+                </div>
+
+                <h3>Transições (Autômatos)</h3>
+                <table id="tabelaTransicoes">
+                    <thead>
+                        <tr>
+                            <th>Estado atual</th>
+                            <th>Símbolo lido</th>
+                            <th>Novo estado</th>
+                            <th>Símbolo escrito</th>
+                            <th>Direção</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="corpoTransicoes">
+                        <!-- linhas de transição -->
+                    </tbody>
+                </table>
+
+                <div class="acoes">
+                    <button type="button" id="btnAdicionar" class="btn secundario">+ Adicionar transição</button>
+                    <button type="button" id="btnSimular" class="btn principal">Simular</button>
+                </div>
+            </section>
+
+            <!-- resultado da simulação -->
+            <section id="resultado" class="card" hidden>
+                <h2>Resultado da simulação</h2>
+                <div id="resumo"></div>
+                <div id="areaPassos"></div>
+            </section>
+        </div>
+
+        <!-- aba: linguagens formais (Módulo 1) -->
+        <div id="view-linguagem" class="view" hidden>
+            <section id="entradaLinguagem" class="card">
+                <h2>Linguagens Formais</h2>
+
+                <div class="campo">
+                    <label for="sigma">Alfabeto Σ:</label>
+                    <input type="text" id="sigma" placeholder="Ex.: a,b" value="a,b">
+                    <small>Separe os símbolos por vírgula ou escreva-os juntos (ex.: <code>ab</code>).
+                        Cada símbolo é um único caractere.</small>
+                </div>
+
+                <div class="linha">
+                    <div class="campo">
+                        <label for="cadeiaLinguagem">Cadeia:</label>
+                        <input type="text" id="cadeiaLinguagem" placeholder="Ex.: abba" value="abba">
+                    </div>
+                    <div class="campo">
+                        <label for="outraCadeia">Concatenar com (opcional):</label>
+                        <input type="text" id="outraCadeia" placeholder="Ex.: ba" value="ba">
+                    </div>
+                    <div class="campo">
+                        <label for="comprimentoMaximo">Σ*/Σ+ até comprimento:</label>
+                        <input type="number" id="comprimentoMaximo" min="0" max="6" value="2">
+                    </div>
+                </div>
+
+                <div class="linha">
+                    <div class="campo">
+                        <label for="tipoLinguagem">Definir L:</label>
+                        <select id="tipoLinguagem">
+                            <option value="">(não definir)</option>
+                            <option value="FINITA">Conjunto finito</option>
+                            <option value="REGEX">Expressão regular</option>
+                        </select>
+                    </div>
+                    <div class="campo largo">
+                        <label for="definicaoLinguagem">Definição de L:</label>
+                        <input type="text" id="definicaoLinguagem"
+                               placeholder="Ex.: ab, ba, abba  —  ou  a*b*">
+                        <small>Finito: cadeias separadas por vírgula (use <code>λ</code> para a palavra vazia).
+                            Regular: operadores <code>* + ? | ( )</code>.</small>
+                    </div>
+                </div>
+
+                <div class="acoes">
+                    <button type="button" id="btnAnalisarLinguagem" class="btn principal">Analisar</button>
+                </div>
+            </section>
+
+            <section id="resultadoLinguagem" class="card" hidden>
+                <h2>Resultado da análise</h2>
+                <div id="resumoLinguagem"></div>
+                <div id="simbolosLinguagem"></div>
+                <div id="fechosLinguagem"></div>
+            </section>
+        </div>
+
+        <!-- aba: automato finito (Módulo 2) -->
+        <div id="view-automato" class="view" hidden>
+            <section id="entradaAutomato" class="card">
+                <h2>Autômato Finito</h2>
+
+                <div class="campo">
+                    <label for="sigmaAutomato">Alfabeto Σ:</label>
+                    <input type="text" id="sigmaAutomato" placeholder="Ex.: a,b" value="a,b">
+                    <small>Separe os símbolos por vírgula ou escreva-os juntos (ex.: <code>ab</code>).
+                        Cada símbolo é um único caractere.</small>
+                </div>
+
+                <div class="linha">
+                    <div class="campo">
+                        <label for="estadosAutomato">Estados (vírgula):</label>
+                        <input type="text" id="estadosAutomato" placeholder="Ex.: q0,q1,q2" value="q0,q1">
+                    </div>
+                    <div class="campo">
+                        <label for="estadoInicialAutomato">Inicial:</label>
+                        <input type="text" id="estadoInicialAutomato" value="q0">
+                    </div>
+                    <div class="campo">
+                        <label for="estadosFinaisAutomato">Finais (vírgula):</label>
+                        <input type="text" id="estadosFinaisAutomato" placeholder="Ex.: q2" value="q2">
+                    </div>
+                </div>
+
+                <div class="campo">
+                    <label for="transicoesAutomato">Transições (formato: estado:simbolo->novoEstado)</label>
+                    <textarea id="transicoesAutomato" rows="3"
+                              placeholder="Ex.: q0:a->q1 (AFD)
+ou
+q0:a->q1,q2 (AFN)">q0:a->q1</textarea>
+                    <small>AFD: único destino. AFN: destinos separados por vírgula.</small>
+                </div>
+
+                <div class="linha">
+                    <div class="campo">
+                        <label for="tipoAutomato">Tipo:</label>
+                        <select id="tipoAutomato">
+                            <option value="afd">AFD (Determinístico)</option>
+                            <option value="afn">AFN (Não Determinístico)</option>
+                        </select>
+                    </div>
+                    <div class="campo">
+                        <label for="cadeiaAutomato">Cadeia:</label>
+                        <input type="text" id="cadeiaAutomato" placeholder="Ex.: ab" value="a">
+                    </div>
+                </div>
+
+                <div class="acoes">
+                    <button type="button" id="btnAnalisarAutomato" class="btn principal">Analisar</button>
+                </div>
+            </section>
+
+            <section id="resultadoAutomato" class="card" hidden>
+                <h2>Resultado da análise</h2>
+                <div id="resumoAutomato"></div>
+                <div id="traceAutomato"></div>
+            </section>
+        </div>
+
+        <!-- aba: scanner / lexer -->
+        <div id="view-scanner" class="view" hidden>
+            <section id="entradaScanner" class="card">
+                <h2>Scanner / Lexer</h2>
+
+                <div class="campo">
+                    <label for="expressao">Expressão de atribuição:</label>
+                    <textarea id="expressao" rows="4" spellcheck="false"
+                              placeholder="Ex.: total = ((a + b) * c) - 10">total = ((a + b) * c) - 10</textarea>
+                    <small>A gramática aceita é <code>S &rarr; ID = E</code>, com <code>E &rarr; T ((+|-) T)*</code>
+                        e <code>T &rarr; F ((*|/) F)*</code>. Operadores: = + - * / ( ).</small>
+                </div>
+
+                <div class="acoes">
+                    <button type="button" id="btnAnalisar" class="btn principal">Analisar</button>
+                </div>
+            </section>
+
+            <section id="resultadoScanner" class="card" hidden>
+                <h2>Resultado da análise</h2>
+                <div id="resumoScanner"></div>
+                <div id="areaTokens"></div>
+            </section>
+        </div>
+    </main>
+
+    <footer>Simulador de Modelos Computacionais</footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
